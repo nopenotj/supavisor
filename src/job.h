@@ -12,6 +12,12 @@ enum job_state {
   INACTIVE,
 
 };
+const char* job_state_to_str(enum job_state js) {
+  switch(js) {
+    case RUNNING: return "RUNNING";
+    case INACTIVE: return "INACTIVE";
+  };
+}
 struct job {
   char name[LEN_JOB_NAME];
   char cmd[LEN_JOB_CMD];

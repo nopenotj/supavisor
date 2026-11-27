@@ -2,10 +2,11 @@
 #include <stdio.h>
 #include <unistd.h>
 #include "./config.h"
+#include "job.h"
 #include <sys/socket.h>
 #include <sys/un.h>
+#include "daemon.h"
 
-#define DAEMON_SOCK "/run/user/1000/supavisord.socket"
 
 struct state {
   struct job jobs[10];
@@ -13,13 +14,14 @@ struct state {
   int no_jobs;
 };
 
-int run_all(struct state* state, int argc, char* argv[], char out[]) {
+int daemon_run(struct state* state, int argc, char* argv[], char out[]) {
   for (int i = 0; i < state->no_jobs; i++) {
     struct job* j = &state->jobs[i];
 
     // Running the actual job
     printf("Running %s\n", j->name);
     state->pids[i] = fork();
+    j->state = RUNNING;
     if (state->pids[i] == 0) execl("/bin/sh", "sh", "-c", j->cmd,NULL);
   }
 
@@ -36,31 +38,23 @@ int run_all(struct state* state, int argc, char* argv[], char out[]) {
 typedef int (*daemon_fn) (struct state*, int, char*[], char[]) ;
 
 int daemon_status(struct state* state, int argc, char* argv[], char out[]) {
+  char tmp[64] = {0};
+
+  strcpy(out, "Name\tStatus\n");
+  for (int i = 0; i < state->no_jobs; i++ ) {
+    snprintf(tmp, 64, "%s\t%s\n",state->jobs[i].name, job_state_to_str(state->jobs[i].state));
+    strcat(out, tmp);
+  }
+
   return 0;
 }
 daemon_fn daemon_procs[] = {
-  run_all,
+  daemon_run,
   daemon_status,
 };
 #define DAEMON_PROCS_SIZE (sizeof(daemon_procs) / sizeof( void (*)()))
 
 
-
-
-int status(int argc, char* argv[]) {
-  int sockfd = socket(AF_UNIX, SOCK_STREAM, 0);
-  struct sockaddr_un addr = {AF_UNIX, DAEMON_SOCK};
-  int _ = connect(sockfd, (struct sockaddr *) &addr, sizeof(addr));
-
-  char buf[256];
-  buf[0] = 0;
-  write(sockfd, buf, 1);
-
-  read(sockfd, buf, sizeof(buf));
-  printf("%s\n",buf);
-
-  return 0;
-}
 int daemon_(int argc, char* argv[]) {
   struct state state;
 
