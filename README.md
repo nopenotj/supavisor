@@ -1,5 +1,5 @@
-# jcron
+# supavisor
 
-Simple scheduler
+process supervisor from scratch
 
 

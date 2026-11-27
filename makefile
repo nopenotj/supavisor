@@ -6,10 +6,10 @@ OBJS := $(patsubst %.c,out/%.c.o, $(SRC))
 LIB_OBJS := $(filter-out out/src/main.c.o, $(OBJS))
 
 
-run: jcron
-	./jcron
+run: supavisor
+	./supavisor
 
-jcron: $(OBJS)
+supavisor: $(OBJS)
 	$(CC) $(CFLAGS) $(OBJS) $(DEPS) -o $@
 
 clean:

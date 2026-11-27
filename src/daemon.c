@@ -5,7 +5,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 
-#define DAEMON_SOCK "/run/user/1000/jcrond.socket"
+#define DAEMON_SOCK "/run/user/1000/supavisord.socket"
 
 struct state {
   struct job jobs[10];
