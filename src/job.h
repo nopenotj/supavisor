@@ -7,8 +7,14 @@ enum job_type {
   SERVICE,
   PERIODIC,
 };
+enum job_state {
+  RUNNING,
+  INACTIVE,
+
+};
 struct job {
   char name[LEN_JOB_NAME];
   char cmd[LEN_JOB_CMD];
   enum job_type type;
+  enum job_state state;
 };

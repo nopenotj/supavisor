@@ -1,5 +1,6 @@
 #include "config.h"
 #include "ini.h"
+#include "job.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -41,6 +42,8 @@ static int _handler(void* user, const char* section, const char * key, const cha
     }
     if (strcmp(type, "service") == 0) job->type = SERVICE;
     if (strcmp(type, "periodic") == 0) job->type = PERIODIC;
+
+    job->state = INACTIVE;
     
     strcpy(job->name, name);
   }

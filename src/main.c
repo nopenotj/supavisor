@@ -3,7 +3,6 @@
 #include <unistd.h>
 #include "daemon.h"
 
-int status(int argc, char* argv[]) { return -1; }
 int run(int argc, char* argv[]) { return -1; }
 
 struct command {
@@ -13,6 +12,7 @@ struct command {
 
 struct command commands[] = {
   { "daemon", daemon_ },
+  { "status", status },
 };
 
 
