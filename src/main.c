@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -10,9 +11,9 @@ struct command {
   int (*fn) (int argc, char* argv[]);
 };
 
-static int _runcmd(int cmdno);
-int run(int argc, char* argv[]) { return _runcmd(0); }
-int status(int argc, char* argv[]) { return _runcmd(1); }
+static int _runcmd(int cmdno, int argc, char* argv[]);
+int run(int argc, char* argv[]) { return _runcmd(0, argc, argv); }
+int status(int argc, char* argv[]) { return _runcmd(1, argc, argv); }
 
 struct command commands[] = {
   { "daemon", daemon_ },
@@ -34,22 +35,27 @@ int main(int argc, char* argv[]) {
 }
 
 /* Connect to supavisor's socket and run a cmd */ 
-static int _runcmd(int cmdno) {
+static int _runcmd(int cmdno, int argc, char* argv[]) {
   // Get conn
-  int sockfd = socket(AF_UNIX, SOCK_STREAM, 0);
+  int sockfd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
   struct sockaddr_un addr = {AF_UNIX, DAEMON_SOCK};
   int _ = connect(sockfd, (struct sockaddr *) &addr, sizeof(addr));
 
-  // Setup buffer used for comms
-  char buf[256];
+  // Construct msg
+  struct request msg = { .cmdno = cmdno, .argc = argc };
+  int off = 0;
+  for(int i = 0; i < argc; i++) {
+    strcpy(msg.argv + off, argv[i]);
+    off += strlen(argv[i]) + 1;
+  }
 
-  // Set command code
-  buf[0] = cmdno;
+  write(sockfd, &msg, sizeof(struct request));
+
 
   // kon-nec and get results
-  write(sockfd, buf, 1);
-  read(sockfd, buf, sizeof(buf));
-  printf("%s\n",buf);
+  char res[1024];
+  read(sockfd, res, sizeof(res));
+  printf("%s\n",res);
 
   return 0;
 }

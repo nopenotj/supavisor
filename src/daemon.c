@@ -14,28 +14,45 @@ struct state {
   int no_jobs;
 };
 
+typedef int (*daemon_fn) (struct state*, int, char*[], char[]) ;
+
+/*returns 1 if s matches pat*/
+int match(const char* s, const char* pat) {
+  // For now, no pattern matching
+  return strcmp(s,pat) == 0;
+}
+
+/* Implementation for the run function. Args to this cmd are job names to be ran */
 int daemon_run(struct state* state, int argc, char* argv[], char out[]) {
+  // Setting up response
+  char tmp[64] = {0};
+  strcpy(out, "started the following apps: [");
+
   for (int i = 0; i < state->no_jobs; i++) {
+
     struct job* j = &state->jobs[i];
+
+    // Skip if job doesnt match args
+    int match_pat = 0;
+    for(int it = 0; it < argc; it++) match_pat |= match(j->name, argv[it]);
+    if (!match_pat) continue;
 
     // Running the actual job
     printf("Running %s\n", j->name);
-    state->pids[i] = fork();
     j->state = RUNNING;
-    if (state->pids[i] == 0) execl("/bin/sh", "sh", "-c", j->cmd,NULL);
-  }
+    state->pids[i] = fork();
 
-  char tmp[64] = {0};
-  strcpy(out, "Monitoring the following apps: [");
-  for(int i=0; i < state->no_jobs; i++) {
-    snprintf(tmp, 64, "%d,",state->pids[i]);
+    // Child fork
+    if (state->pids[i] == 0) execl("/bin/sh", "sh", "-c", j->cmd,NULL);
+
+    // Parent fork
+    snprintf(tmp, sizeof(tmp), "%s,",state->jobs[i].name);
     strcat(out, tmp);
   }
+
   strcat(out, "]\n");
   return 0;
 }
-
-typedef int (*daemon_fn) (struct state*, int, char*[], char[]) ;
 
 int daemon_status(struct state* state, int argc, char* argv[], char out[]) {
   char tmp[64] = {0};
@@ -48,6 +65,7 @@ int daemon_status(struct state* state, int argc, char* argv[], char out[]) {
 
   return 0;
 }
+
 daemon_fn daemon_procs[] = {
   daemon_run,
   daemon_status,
@@ -65,9 +83,11 @@ int daemon_(int argc, char* argv[]) {
 
   // Setup socket
 
+  // Clear leftover socket from old app
   unlink(DAEMON_SOCK);
   
-  int sockfd = socket(AF_UNIX, SOCK_STREAM,0);
+  // Start up new socket
+  int sockfd = socket(AF_UNIX, SOCK_SEQPACKET,0);
   struct sockaddr_un addr = {AF_UNIX, DAEMON_SOCK};
   if(bind(sockfd, (struct sockaddr *) &addr, sizeof(addr)) < 0) {
     printf("Unable to bind to %s\n", DAEMON_SOCK);
@@ -78,19 +98,31 @@ int daemon_(int argc, char* argv[]) {
     return -1;
   }
 
-  char buff[256];
+  // actual daemon loop 
+  char resp[256];
+  struct request req;
   while(1) {
     int fd = accept(sockfd, NULL, NULL);
     if (fd < 0) continue;
 
-    read(fd,buff,1);
-    if ( buff[0] > DAEMON_PROCS_SIZE  || buff[0] < 0) {
-      strcpy(buff, "Bad cmd");
+    read(fd,&req,sizeof(req));
+    if ( req.cmdno > DAEMON_PROCS_SIZE  || req.cmdno < 0) {
+      strcpy(resp, "Bad cmd");
     } else { 
-      daemon_procs[buff[0]](&state,0, NULL, buff);
+      char *argv[10];
+      // prepare the args
+      if (req.argc > 0) {
+        int idx = 0;
+        argv[0] = req.argv;
+        for (int i = 1; i < req.argc; i ++) {
+          while( req.argv[idx] != '\0') idx++;
+          argv[i] = &req.argv[++idx];
+        }
+      }
+      daemon_procs[req.cmdno](&state, req.argc - 1, argv + 1, resp);
     }
 
-    write(fd, buff, 256);
+    write(fd, resp, 256);
     close(fd);
   }
 
