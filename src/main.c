@@ -12,12 +12,14 @@ struct command {
 };
 
 static int _runcmd(int cmdno, int argc, char* argv[]);
-int run(int argc, char* argv[]) { return _runcmd(0, argc, argv); }
-int status(int argc, char* argv[]) { return _runcmd(1, argc, argv); }
+static int run(int argc, char* argv[]) { return _runcmd(0, argc, argv); }
+static int status(int argc, char* argv[]) { return _runcmd(1, argc, argv); }
+static int load(int argc, char* argv[]) { return _runcmd(2, argc, argv); }
 
 struct command commands[] = {
   { "daemon", daemon_ },
   { "status", status },
+  { "load", load},
   { "run", run },
 };
 

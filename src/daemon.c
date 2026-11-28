@@ -59,30 +59,44 @@ int daemon_status(struct state* state, int argc, char* argv[], char out[]) {
 
   strcpy(out, "Name\tStatus\n");
   for (int i = 0; i < state->no_jobs; i++ ) {
-    snprintf(tmp, 64, "%s\t%s\n",state->jobs[i].name, job_state_to_str(state->jobs[i].state));
+    snprintf(tmp, sizeof(tmp), "%s\t%s\n",state->jobs[i].name, job_state_to_str(state->jobs[i].state));
     strcat(out, tmp);
   }
 
   return 0;
 }
 
+int daemon_load(struct state* state, int argc, char* argv[], char out[]) {
+  // Parse config files
+  if (argc != 1) {
+    strcpy(out, "Please pass in a config file");
+    return -1;
+  }
+  int no_parsed = parse(argv[0], state->jobs + state->no_jobs, 10 - state->no_jobs);
+  if (no_parsed < 0) {
+    strcpy(out, "Max job capacity reached, unable to supavise more jobs.");
+    return -1;
+  }
+
+  state->no_jobs += no_parsed;
+  snprintf(out, 256,  "%d new jobs have been parsed.\n", no_parsed);
+  return 0;
+}
+
 daemon_fn daemon_procs[] = {
   daemon_run,
   daemon_status,
+  daemon_load,
 };
 #define DAEMON_PROCS_SIZE (sizeof(daemon_procs) / sizeof( void (*)()))
 
 
-int daemon_(int argc, char* argv[]) {
-  struct state state;
 
-  // Parse config files
-  state.no_jobs = parse("config.ini", state.jobs, 10);
-  if (state.no_jobs < 0) return -1;
-  printf("%d jobs parsed.\n", state.no_jobs);
+int daemon_(int argc, char* argv[]) {
+  // Instantiate state
+  struct state state = {.no_jobs = 0 };
 
   // Setup socket
-
   // Clear leftover socket from old app
   unlink(DAEMON_SOCK);
   

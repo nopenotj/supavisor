@@ -23,9 +23,12 @@ static int _handler(void* user, const char* section, const char * key, const cha
 
   // Check for next section
   if (strcmp(ctx->cur_section, section) != 0) {
-    ctx->curr_idx += 1;
-    job = &ctx->jobs[ctx->curr_idx];
+    if (ctx->curr_idx + 1 >= ctx->max_len) {
+      printf("Maximum jobs have been supavised :( Limit: %d", ctx->max_len);
+      return 0;
+    }
 
+    // Read in and parse section
     char buf[MAX_SECTION_SIZE];
     strcpy(buf,section);
     char * type = strtok(buf, ".");
@@ -40,6 +43,10 @@ static int _handler(void* user, const char* section, const char * key, const cha
       printf("Name > %d characters. Please shorten", LEN_JOB_NAME);
       return 0;
     }
+
+    // Add in job
+    ctx->curr_idx += 1;
+    job = &ctx->jobs[ctx->curr_idx];
     if (strcmp(type, "service") == 0) job->type = SERVICE;
     if (strcmp(type, "periodic") == 0) job->type = PERIODIC;
 

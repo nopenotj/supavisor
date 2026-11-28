@@ -12,7 +12,7 @@ enum job_state {
   INACTIVE,
 
 };
-const char* job_state_to_str(enum job_state js) {
+static inline const char* job_state_to_str(enum job_state js) {
   switch(js) {
     case RUNNING: return "RUNNING";
     case INACTIVE: return "INACTIVE";
