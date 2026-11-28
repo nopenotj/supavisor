@@ -1,3 +1,5 @@
 out/
-jcron
+supavisor
 test_config
+.gdb_history
+compile_flags.txt
