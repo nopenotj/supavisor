@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -8,6 +9,7 @@
 #include <sys/un.h>
 #include "daemon.h"
 #include <fcntl.h>
+#include "utils.h"
 
 
 struct state {
@@ -40,17 +42,20 @@ int daemon_run(struct state* state, int argc, char* argv[], char out[]) {
     if (!match_pat) continue;
 
     // Running the actual job
-    printf("Running %s\n", j->name);
+    printf("[%s] Job started\n", j->name);
     j->state = RUNNING;
     state->pids[i] = fork();
 
     // Child fork
     if (state->pids[i] == 0) {
 
-      // Setup proc_dir, although we dont have mkdir -p so this assumes we already have all the child directories
+      // Setup proc_dir
       char proc_dir[64];
       snprintf(proc_dir,sizeof(proc_dir), DAEMON_PROC_DIR "%d", getpid());
-      mkdir(proc_dir, 0700);
+      if (mkdir_p(proc_dir, 0700) == -1) {
+        perror("mkdir_p");
+        _exit(127);
+      }
 
       // setup all the log paths with NO ERR HANDLING :D
       char path[64];
@@ -125,6 +130,8 @@ int daemon_(int argc, char* argv[]) {
   // Setup socket
   // Clear leftover socket from old app
   unlink(DAEMON_SOCK);
+  // hehehe i'll implement rmrf later on
+  system("rm -rf " DAEMON_PROC_DIR);
   
   // Start up new socket
   int sockfd = socket(AF_UNIX, SOCK_SEQPACKET,0);
