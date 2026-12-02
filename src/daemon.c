@@ -1,5 +1,9 @@
+#include <sys/wait.h>
+#include "poll.h"
+#include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <sys/poll.h>
 #include <sys/stat.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -10,6 +14,7 @@
 #include "daemon.h"
 #include <fcntl.h>
 #include "utils.h"
+#include "sys/signalfd.h"
 
 
 struct state {
@@ -145,32 +150,68 @@ int daemon_(int argc, char* argv[]) {
     return -1;
   }
 
+  // Setup signal fd
+  sigset_t ss;
+  sigemptyset(&ss);
+  sigaddset(&ss, SIGCHLD);
+  sigprocmask(SIG_SETMASK, &ss, NULL);
+  int sigfd = signalfd(-1, &ss, SFD_CLOEXEC);
+
+
+  // setup polling structs
+  struct pollfd fds[2];
+  fds[0].events = POLLIN;
+  fds[1].events = POLLIN;
+  fds[0].fd = sigfd;
+  fds[1].fd = sockfd;
+
   // actual daemon loop 
   char resp[256];
   struct request req;
   while(1) {
-    int fd = accept(sockfd, NULL, NULL);
-    if (fd < 0) continue;
+    int ready = poll(fds, sizeof(fds) / sizeof(struct pollfd),-1);
 
-    read(fd,&req,sizeof(req));
-    if ( req.cmdno > DAEMON_PROCS_SIZE  || req.cmdno < 0) {
-      strcpy(resp, "Bad cmd");
-    } else { 
-      char *argv[10];
-      // prepare the args
-      if (req.argc > 0) {
-        int idx = 0;
-        argv[0] = req.argv;
-        for (int i = 1; i < req.argc; i ++) {
-          while( req.argv[idx] != '\0') idx++;
-          argv[i] = &req.argv[++idx];
+    // Handle signal events
+    if (fds[0].revents & POLLIN) {
+      struct signalfd_siginfo sinfo;
+      read(sigfd, &sinfo, sizeof(ss));
+      if (sinfo.ssi_signo == SIGCHLD) {
+        int child_exit_code;
+        for(int i = 0; i < state.no_jobs; i++) {
+          // If child died
+          if (state.pids[i] == waitpid(state.pids[i], &child_exit_code, WNOHANG)) {
+            state.jobs[i].state = DEAD;
+            printf("[%s] Job exited with code %d\n", state.jobs[i].name, child_exit_code);
+          }
         }
       }
-      daemon_procs[req.cmdno](&state, req.argc - 1, argv + 1, resp);
     }
 
-    write(fd, resp, 256);
-    close(fd);
+    // Handle socket events
+    if (fds[1].revents & POLLIN) {
+      int fd = accept(sockfd, NULL, NULL);
+      if (fd < 0) continue;
+
+      read(fd,&req,sizeof(req));
+      if ( req.cmdno > DAEMON_PROCS_SIZE  || req.cmdno < 0) {
+        strcpy(resp, "Bad cmd");
+      } else { 
+        char *argv[10];
+        // prepare the args
+        if (req.argc > 0) {
+          int idx = 0;
+          argv[0] = req.argv;
+          for (int i = 1; i < req.argc; i ++) {
+            while( req.argv[idx] != '\0') idx++;
+            argv[i] = &req.argv[++idx];
+          }
+        }
+        daemon_procs[req.cmdno](&state, req.argc - 1, argv + 1, resp);
+      }
+
+      write(fd, resp, 256);
+      close(fd);
+    }
   }
 
 }
