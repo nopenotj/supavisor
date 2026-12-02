@@ -47,8 +47,9 @@ int daemon_run(struct state* state, int argc, char* argv[], char out[]) {
     if (!match_pat) continue;
 
     // Running the actual job
-    printf("[%s] Job started\n", j->name);
+    if (j->state == RUNNING) continue;
     j->state = RUNNING;
+    printf("[%s] Job started\n", j->name);
     state->pids[i] = fork();
 
     // Child fork
