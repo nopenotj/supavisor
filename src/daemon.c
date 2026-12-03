@@ -31,23 +31,9 @@ int match(const char* s, const char* pat) {
   return strcmp(s,pat) == 0;
 }
 
-/* Implementation for the run function. Args to this cmd are job names to be ran */
-int daemon_run(struct state* state, int argc, char* argv[], char out[]) {
-  // Setting up response
-  char tmp[64] = {0};
-  strcpy(out, "started the following apps: [");
-
-  for (int i = 0; i < state->no_jobs; i++) {
-
+void run_job(struct state* state, int i) {
     struct job* j = &state->jobs[i];
-
-    // Skip if job doesnt match args
-    int match_pat = 0;
-    for(int it = 0; it < argc; it++) match_pat |= match(j->name, argv[it]);
-    if (!match_pat) continue;
-
-    // Running the actual job
-    if (j->state == RUNNING) continue;
+    if (j->state == RUNNING) return;
     j->state = RUNNING;
     printf("[%s] Job started\n", j->name);
     state->pids[i] = fork();
@@ -81,6 +67,23 @@ int daemon_run(struct state* state, int argc, char* argv[], char out[]) {
       // If execl fails, kill the child
       _exit(127);
     }
+}
+
+/* Implementation for the run function. Args to this cmd are job names to be ran */
+int daemon_run(struct state* state, int argc, char* argv[], char out[]) {
+  // Setting up response
+  char tmp[64] = {0};
+  strcpy(out, "started the following apps: [");
+
+  for (int i = 0; i < state->no_jobs; i++) {
+
+    // Skip if job doesnt match args
+    int match_pat = 0;
+    for(int it = 0; it < argc; it++) match_pat |= match(state->jobs[i].name, argv[it]);
+    if (!match_pat) continue;
+
+    // Running the actual job
+    run_job(state, i);
 
     // Parent fork
     snprintf(tmp, sizeof(tmp), "%s,",state->jobs[i].name);
@@ -183,6 +186,8 @@ int daemon_(int argc, char* argv[]) {
           if (state.jobs[i].state == RUNNING && state.pids[i] == waitpid(state.pids[i], &child_exit_code, WNOHANG)) {
             state.jobs[i].state = DEAD;
             printf("[%s] Job exited with code %d\n", state.jobs[i].name, child_exit_code);
+
+            if (state.jobs[i].restart) run_job(&state, i);
           }
         }
       }

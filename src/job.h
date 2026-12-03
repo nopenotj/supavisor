@@ -24,4 +24,5 @@ struct job {
   char cmd[LEN_JOB_CMD];
   enum job_type type;
   enum job_state state;
+  int restart;
 };

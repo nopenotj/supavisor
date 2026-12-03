@@ -50,7 +50,9 @@ static int _handler(void* user, const char* section, const char * key, const cha
     if (strcmp(type, "service") == 0) job->type = SERVICE;
     if (strcmp(type, "periodic") == 0) job->type = PERIODIC;
 
+    // Job Defaults
     job->state = INACTIVE;
+    job->restart = 0;
     
     strcpy(job->name, name);
 
@@ -64,6 +66,9 @@ static int _handler(void* user, const char* section, const char * key, const cha
       return 0;
     }
     strcpy(job->cmd, value);
+  }
+  if (strcmp(key, "restart") == 0) {
+    job->restart = strcasecmp(value, "true") == 0;
   }
 
   return 1;
