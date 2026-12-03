@@ -140,7 +140,7 @@ int daemon_(int argc, char* argv[]) {
   system("rm -rf " DAEMON_PROC_DIR);
   
   // Start up new socket
-  int sockfd = socket(AF_UNIX, SOCK_SEQPACKET,0);
+  int sockfd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
   struct sockaddr_un addr = {AF_UNIX, DAEMON_SOCK};
   if(bind(sockfd, (struct sockaddr *) &addr, sizeof(addr)) < 0) {
     printf("Unable to bind to %s\n", DAEMON_SOCK);
@@ -175,12 +175,12 @@ int daemon_(int argc, char* argv[]) {
     // Handle signal events
     if (fds[0].revents & POLLIN) {
       struct signalfd_siginfo sinfo;
-      read(sigfd, &sinfo, sizeof(ss));
+      read(sigfd, &sinfo, sizeof(sinfo));
       if (sinfo.ssi_signo == SIGCHLD) {
         int child_exit_code;
         for(int i = 0; i < state.no_jobs; i++) {
           // If child died
-          if (state.pids[i] == waitpid(state.pids[i], &child_exit_code, WNOHANG)) {
+          if (state.jobs[i].state == RUNNING && state.pids[i] == waitpid(state.pids[i], &child_exit_code, WNOHANG)) {
             state.jobs[i].state = DEAD;
             printf("[%s] Job exited with code %d\n", state.jobs[i].name, child_exit_code);
           }

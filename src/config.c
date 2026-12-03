@@ -53,6 +53,9 @@ static int _handler(void* user, const char* section, const char * key, const cha
     job->state = INACTIVE;
     
     strcpy(job->name, name);
+
+    // Update section
+    strcpy(ctx->cur_section, section);
   }
 
   if (strcmp(key, "cmd") == 0) {
@@ -76,8 +79,10 @@ int parse(char* path, struct job* jobs, int jobs_len){
     // Intentional fall through hehehehe
     case -1:
       printf("Unable to load '%s'. Please check to see if file exists.\n", path);
+      return -1;
     case -2:
       printf("Memory allocation error\n");
+      return -1;
     case -3:
       printf("File read error :(\n");
       return -1;
