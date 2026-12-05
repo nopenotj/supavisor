@@ -31,6 +31,11 @@ int match(const char* s, const char* pat) {
   return strcmp(s,pat) == 0;
 }
 
+void stop_job(struct state* state, int i) {
+  kill(state->pids[i], SIGTERM);
+  state->jobs[i].state = TERMINATING;
+}
+
 void run_job(struct state* state, int i) {
     struct job* j = &state->jobs[i];
     if (j->state == RUNNING) return;
@@ -123,10 +128,35 @@ int daemon_load(struct state* state, int argc, char* argv[], char out[]) {
   return 0;
 }
 
+int daemon_stop(struct state* state, int argc, char* argv[], char out[]) {
+  // Setting up response
+  char tmp[64] = {0};
+  strcpy(out, "stop signal sent to the following apps: [");
+
+  for (int i = 0; i < state->no_jobs; i++) {
+
+    // Skip if job doesnt match args
+    int match_pat = 0;
+    for(int it = 0; it < argc; it++) match_pat |= match(state->jobs[i].name, argv[it]);
+    if (!match_pat) continue;
+
+    // Running the actual job
+    stop_job(state, i);
+
+    // Parent fork
+    snprintf(tmp, sizeof(tmp), "%s,",state->jobs[i].name);
+    strcat(out, tmp);
+  }
+
+  strcat(out, "]\n");
+  return 0;
+}
+
 daemon_fn daemon_procs[] = {
   daemon_run,
   daemon_status,
   daemon_load,
+  daemon_stop,
 };
 #define DAEMON_PROCS_SIZE (sizeof(daemon_procs) / sizeof( void (*)()))
 
@@ -182,12 +212,19 @@ int daemon_(int argc, char* argv[]) {
       if (sinfo.ssi_signo == SIGCHLD) {
         int child_exit_code;
         for(int i = 0; i < state.no_jobs; i++) {
+
           // If child died
-          if (state.jobs[i].state == RUNNING && state.pids[i] == waitpid(state.pids[i], &child_exit_code, WNOHANG)) {
+          if (
+              (state.jobs[i].state == RUNNING || state.jobs[i].state == TERMINATING)
+              && state.pids[i] == waitpid(state.pids[i], &child_exit_code, WNOHANG)
+            ) {
+
+            int restart = state.jobs[i].restart && state.jobs[i].state != TERMINATING;
+
             state.jobs[i].state = DEAD;
             printf("[%s] Job exited with code %d\n", state.jobs[i].name, child_exit_code);
 
-            if (state.jobs[i].restart) run_job(&state, i);
+            if (restart) run_job(&state, i);
           }
         }
       }
